@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>宜蘭旅遊大冒險</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Zen Maru Gothic & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#FDF8F2',
+            parchment: '#FFFFFF',
+            pine: '#1F4E3D',
+            'pine-light': '#2E6A54',
+            brick: '#C84B31',
+            'brick-light': '#DC654C',
+            gold: '#E6B325',
+            'gold-soft': '#FDF5DD',
+            ink: '#2C2A27',
+            'ink-soft': '#696259'
+          },
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+            display: ['"Zen Maru Gothic"', '"Noto Sans TC"', 'sans-serif']
+          },
+          boxShadow: {
+            card: '0 6px 20px -6px rgba(31, 78, 61, 0.14), 0 2px 6px rgba(0, 0, 0, 0.04)',
+            cert: '0 18px 40px -12px rgba(44, 42, 39, 0.22)'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* 手帳點點底紋 */
+    body {
+      background-color: #FDF8F2;
+      background-image: radial-gradient(#E6DAC7 1px, transparent 1px);
+      background-size: 20px 20px;
+      color: #2C2A27;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 背景微光飄雪 */
+    .snow-container {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 0;
+    }
+    .snowflake {
+      position: absolute;
+      top: -20px;
+      color: rgba(230, 179, 37, 0.35);
+      animation: fall linear infinite;
+      user-select: none;
+    }
+    @keyframes fall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { transform: translateY(105vh) rotate(360deg); opacity: 0; }
+    }
+
+    /* 盲盒卡片揭曉動畫（一次只顯示正面或背面，絕不同時堆疊） */
+    @keyframes cardRevealIn {
+      0% {
+        opacity: 0;
+        transform: rotateY(-75deg) scale(0.95);
+      }
+      100% {
+        opacity: 1;
+        transform: rotateY(0deg) scale(1);
+      }
+    }
+    .card-reveal-anim {
+      animation: cardRevealIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      transform-origin: center center;
+    }
+
+    /* 被選中卡片的金框 */
+    .selected-ring {
+      box-shadow: 0 0 0 3px #E6B325, 0 10px 22px -6px rgba(200, 75, 49, 0.32);
+    }
+
+    /* 拖移狀態樣式 */
+    .is-dragging {
+      opacity: 0.55;
+      transform: scale(0.99);
+    }
+    .drag-over-top {
+      box-shadow: inset 0 4px 0 0 #E6B325;
+    }
+
+    /* 慶祝彩帶畫布 */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    /* 手帳膠帶 */
+    .washi-tape {
+      background: repeating-linear-gradient(
+        45deg,
+        rgba(200, 75, 49, 0.14),
+        rgba(200, 75, 49, 0.14) 8px,
+        rgba(230, 179, 37, 0.18) 8px,
+        rgba(230, 179, 37, 0.18) 16px
+      );
+    }
+
+    /* Modal 動畫 */
+    @keyframes modalPop {
+      0% { opacity: 0; transform: scale(0.95) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-pop {
+      animation: modalPop 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* 隱藏水平捲軸 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen relative pb-16">
+  <!-- 背景微雪 -->
+  <div id="snow-container" class="snow-container" aria-hidden="true"></div>
+  <!-- 慶生彩帶 -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <!-- 頂部固定導覽列 -->
+  <header class="sticky top-0 z-40 bg-cream/95 backdrop-blur-md border-b border-[#E9DFCE] shadow-sm">
+    <div class="max-w-2xl mx-auto px-4 py-2.5 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <!-- 進度徽章 -->
+        <div class="flex items-center gap-2 min-w-0">
+          <span
+            id="progress-badge-icon"
+            class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-pine text-gold text-sm font-bold shadow-inner shrink-0"
+          >
+            🎄
+          </span>
+          <div class="leading-tight min-w-0">
+            <div class="text-[11px] font-medium text-ink-soft whitespace-nowrap">美食關卡進度</div>
+            <div class="text-sm font-bold text-pine whitespace-nowrap" id="progress-text">已完成 0 / 3 關</div>
+          </div>
+        </div>
+
+        <!-- 天氣切換開關 + 還原預設 -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <div class="inline-flex items-center p-1 rounded-full bg-[#EFE7D9] border border-[#E2D5C0]" role="group" aria-label="天氣模式切換">
+            <button
+              type="button"
+              id="btn-sunny"
+              onclick="setWeather('sunny')"
+              class="min-h-[36px] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 bg-white text-amber-700 shadow-sm"
+            >
+              <span>☀️</span><span>晴天</span>
+            </button>
+            <button
+              type="button"
+              id="btn-rainy"
+              onclick="setWeather('rainy')"
+              class="min-h-[36px] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 text-ink-soft"
+            >
+              <span>🌧️</span><span>雨天</span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onclick="openResetModal()"
+            title="還原預設"
+            class="min-h-[38px] min-w-[38px] px-2.5 py-1 rounded-full bg-white border border-[#E2D5C0] text-ink-soft hover:text-brick hover:border-brick/40 flex items-center justify-center gap-1 text-xs font-bold shadow-sm transition-colors whitespace-nowrap shrink-0"
+            aria-label="還原預設"
+          >
+            <span>↺</span><span class="hidden sm:inline">還原</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 闖關進度條 -->
+      <div class="w-full h-1.5 bg-[#EAE0CE] rounded-full overflow-hidden">
+        <div
+          id="progress-bar"
+          class="h-full bg-gradient-to-r from-pine via-gold to-brick rounded-full transition-all duration-500"
+          style="width: 0%"
+        ></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容 -->
+  <main class="relative z-10 max-w-2xl mx-auto px-4 pt-6 space-y-8">
+    <!-- Hero 區塊 -->
+    <section class="relative bg-parchment rounded-3xl p-6 sm:p-7 shadow-card border-2 border-[#EBE1CF] overflow-hidden">
+      <div class="washi-tape absolute -top-2 left-1/2 -translate-x-1/2 w-28 h-6 rounded-sm rotate-[-2deg] border border-white/70"></div>
+      <div class="absolute top-4 right-4 bg-brick text-white text-[11px] font-bold px-2.5 py-1 rounded-full rotate-[6deg] shadow-sm whitespace-nowrap shrink-0">
+        🎂 33歲快樂
+      </div>
+
+      <div class="space-y-3 pt-2">
+        <div class="inline-flex items-center gap-1.5 bg-pine/10 text-pine px-3 py-1 rounded-full text-xs font-bold tracking-wide whitespace-nowrap">
+          <span>🎄 12/25 – 12/26 宜蘭慶生兩日遊</span>
+        </div>
+
+        <h1 class="font-display text-3xl sm:text-4xl font-black text-pine leading-snug tracking-tight">
+          宜蘭旅遊大冒險
+        </h1>
+
+        <p class="text-[15px] leading-relaxed text-ink bg-cream p-4 rounded-2xl border border-[#EAE0CE]">
+          祝我們家的小豬豬阿勇即將進入33歲，來選擇一下旅遊行程，吃吃喝喝放鬆一下吧
+        </p>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-ink-soft">
+          <span class="inline-flex items-center gap-1">
+            <span>🃏</span> 點擊選擇題盲盒揭曉店家
+          </span>
+          <span class="inline-flex items-center gap-1">
+            <span>↕️</span> 可上下移動調整順序・自由編輯新增
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 快速跳轉列 -->
+    <nav class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" aria-label="行程快速跳轉">
+      <a href="#day1" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-white border border-[#E6DAC6] text-xs font-bold text-pine shadow-sm hover:bg-pine hover:text-white transition-colors">
+        Day 1｜12/25（五）
+      </a>
+      <a href="#day2" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-white border border-[#E6DAC6] text-xs font-bold text-pine shadow-sm hover:bg-pine hover:text-white transition-colors">
+        Day 2｜12/26（六）
+      </a>
+      <a href="#certificate" class="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-brick/10 border border-brick/25 text-xs font-bold text-brick shadow-sm hover:bg-brick hover:text-white transition-colors">
+        🏆 通關證書
+      </a>
+    </nav>
+
+    <!-- 時間軸渲染容器 -->
+    <div id="timeline-root" class="space-y-10"></div>
+
+    <!-- 通關證書 / 行程總覽 -->
+    <section id="certificate" class="scroll-mt-24 pt-2">
+      <div class="flex items-center justify-between mb-3 px-1">
+        <h2 class="font-display text-lg font-black text-pine flex items-center gap-2 whitespace-nowrap">
+          <span>🏆</span> 壽星專屬通關證書
+        </h2>
+        <span class="text-xs font-medium text-ink-soft whitespace-nowrap">即時同步最新選擇</span>
+      </div>
+
+      <div id="certificate-card-mount"></div>
+
+      <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button
+          type="button"
+          onclick="copyLineText()"
+          class="w-full py-3.5 px-4 rounded-2xl bg-pine hover:bg-pine-light active:scale-[0.98] text-white font-bold text-sm shadow-card flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+        >
+          <span>📋</span> 一鍵複製 LINE 行程文字
+        </button>
+        <button
+          type="button"
+          onclick="openScreenshotModal()"
+          class="w-full py-3.5 px-4 rounded-2xl bg-brick hover:bg-brick-light active:scale-[0.98] text-white font-bold text-sm shadow-card flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+        >
+          <span>📸</span> 預覽截圖卡片
+        </button>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-ink-soft pt-4 pb-6 space-y-1">
+      <p>Made with love for 小豬豬阿勇 · 33rd Birthday in Yilan 🎄</p>
+    </footer>
+  </main>
+
+  <!-- ✏️ 編輯 / ➕ 新增行程 Modal -->
+  <div
+    id="item-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    onclick="if (event.target === this) closeItemModal();"
+  >
+    <div class="w-full max-w-md bg-parchment rounded-3xl p-5 sm:p-6 shadow-cert border-2 border-[#E9DFCE] modal-pop space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 id="item-modal-title" class="font-display text-lg font-black text-pine">編輯行程</h3>
+        <button
+          type="button"
+          onclick="closeItemModal()"
+          class="w-8 h-8 rounded-full bg-cream hover:bg-[#EFE7D9] text-ink-soft flex items-center justify-center text-lg leading-none transition-colors"
+          aria-label="關閉"
+        >
+          ×
+        </button>
+      </div>
+
+      <form id="item-form" onsubmit="saveItemForm(event)" class="space-y-3.5">
+        <div>
+          <label for="input-title" class="block text-xs font-bold text-pine mb-1">行程 / 地點名稱 *</label>
+          <input
+            id="input-title"
+            type="text"
+            required
+            placeholder="例如：湯圍溝溫泉公園"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-[#E2D5C0] text-sm text-ink focus:outline-none focus:ring-2 focus:ring-pine/40 focus:border-pine"
+          />
+        </div>
+
+        <div>
+          <label for="input-tag" class="block text-xs font-bold text-pine mb-1">時間 / 類型標籤（選填）</label>
+          <input
+            id="input-tag"
+            type="text"
+            placeholder="例如：下午茶、景點、休息"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-[#E2D5C0] text-sm text-ink focus:outline-none focus:ring-2 focus:ring-pine/40 focus:border-pine"
+          />
+        </div>
+
+        <div>
+          <label for="input-desc" class="block text-xs font-bold text-pine mb-1">景點 / 美食特色說明 *</label>
+          <textarea
+            id="input-desc"
+            rows="3"
+            required
+            placeholder="輸入一句簡短生動的特色介紹..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-[#E2D5C0] text-sm text-ink focus:outline-none focus:ring-2 focus:ring-pine/40 focus:border-pine resize-none"
+          ></textarea>
+        </div>
+
+        <div>
+          <label for="input-menu" class="block text-xs font-bold text-pine mb-1">
+            🍽️ 網友推薦必點菜單（選填，用「、」或逗號分隔）
+          </label>
+          <input
+            id="input-menu"
+            type="text"
+            placeholder="例如：甕缸雞、雞油悶筍、山蘇"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-cream border border-[#E2D5C0] text-sm text-ink focus:outline-none focus:ring-2 focus:ring-pine/40 focus:border-pine"
+          />
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-2">
+          <button
+            type="button"
+            id="btn-delete-item"
+            onclick="deleteCurrentItem()"
+            class="px-4 py-2.5 rounded-xl bg-brick/10 hover:bg-brick/20 text-brick text-xs font-bold flex items-center gap-1 transition-colors whitespace-nowrap"
+          >
+            <span>🗑️</span> 刪除
+          </button>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onclick="closeItemModal()"
+              class="px-4 py-2.5 rounded-xl bg-[#EFE7D9] hover:bg-[#E5DAC6] text-ink text-xs font-bold transition-colors whitespace-nowrap"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="px-5 py-2.5 rounded-xl bg-pine hover:bg-pine-light text-white text-xs font-bold shadow-sm transition-colors whitespace-nowrap"
+            >
+              儲存變更
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ↺ 還原預設確認 Modal -->
+  <div
+    id="reset-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+    onclick="if (event.target === this) closeResetModal();"
+  >
+    <div class="w-full max-w-sm bg-parchment rounded-3xl p-6 shadow-cert border-2 border-[#E9DFCE] modal-pop space-y-4 text-center">
+      <div class="text-3xl">↺</div>
+      <div class="space-y-1.5">
+        <h3 class="font-display text-lg font-black text-pine">還原預設行程資料？</h3>
+        <p class="text-xs text-ink-soft leading-relaxed">
+          這將會還原所有你新增、修改、刪除或調整順序的行程內容，並清空目前翻牌選擇紀錄。
+        </p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button
+          type="button"
+          onclick="closeResetModal()"
+          class="py-2.5 rounded-xl bg-[#EFE7D9] text-ink text-xs font-bold hover:bg-[#E5DAC6] transition-colors"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          onclick="confirmResetData()"
+          class="py-2.5 rounded-xl bg-brick text-white text-xs font-bold hover:bg-brick-light transition-colors"
+        >
+          確認還原
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📸 全螢幕截圖預覽 Modal -->
+  <div
+    id="screenshot-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+    onclick="if (event.target === this) closeScreenshotModal();"
+  >
+    <div class="w-full max-w-md modal-pop space-y-3 max-h-[92vh] overflow-y-auto no-scrollbar">
+      <div class="flex items-center justify-between text-white px-1">
+        <div class="text-sm font-bold flex items-center gap-1.5">
+          <span>📸</span> 直接截圖這張卡片收藏或回傳！
+        </div>
+        <button
+          type="button"
+          onclick="closeScreenshotModal()"
+          class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-lg leading-none transition-colors"
+          aria-label="關閉預覽"
+        >
+          ×
+        </button>
+      </div>
+      <div id="modal-certificate-mount"></div>
+    </div>
+  </div>
+
+  <!-- Toast 提示訊息 -->
+  <div
+    id="toast"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300"
+  >
+    <div class="bg-ink text-white text-xs sm:text-sm font-bold px-5 py-3 rounded-full shadow-xl flex items-center gap-2 whitespace-nowrap">
+      <span id="toast-icon">✅</span>
+      <span id="toast-message">已儲存！</span>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'yilan_birthday_ayong_33_v4';
+
+    // =========================================
+    // 1. 預設行程資料（含網友推薦必點菜單）
+    // =========================================
+    function createDefaultData() {
+      return {
+        sunny: {
+          day1: [
+            { id: 's1-1', type: 'normal', icon: '🚌', tag: '集合', title: '台北轉運站', desc: '出發集合' },
+            { id: 's1-2', type: 'normal', icon: '📍', tag: '抵達', title: '宜蘭轉運站', desc: '抵達宜蘭' },
+            { id: 's1-3', type: 'normal', icon: '🛵', tag: '租車', title: '永定租車', desc: '取車展開旅程' },
+            { id: 's1-4', type: 'normal', icon: '🎨', tag: '景點', title: '幾米廣場、公園', desc: '經典繪本裝置藝術拍照' },
+            {
+              id: 's1-5',
+              type: 'normal',
+              icon: '🍣',
+              tag: '午餐',
+              title: '鮨兵衛',
+              desc: '特色日式料理',
+              menu: ['招牌生魚片丼', '炙燒比目魚鰭邊', '鮭魚卵手捲']
+            },
+            { id: 's1-6', type: 'normal', icon: '🛍️', tag: '文創', title: '蘭陽原創館', desc: '原住民文創與市集' },
+            { id: 's1-7', type: 'normal', icon: '🍶', tag: '文化', title: '甲子蘭酒文物館', desc: '百年酒廠文化與紅露酒' },
+            { id: 's1-8', type: 'normal', icon: '🏛️', tag: '古蹟', title: '宜蘭設治紀念館', desc: '日式木造老屋與庭園' },
+            {
+              id: 'q1-sunny',
+              type: 'choice',
+              questId: 'q1',
+              questTitle: 'Day 1 晚餐',
+              questSubtitle: '聖誕夜想怎麼慶祝？點擊盲盒揭曉店家與必點推薦！',
+              options: [
+                {
+                  id: 'q1-a',
+                  hint: '無菜單料理',
+                  reveal: '轉剭喀',
+                  desc: '主打創意無菜單鐵板/日式料理，每道菜都是主廚的驚喜，適合生日慶祝！',
+                  menu: ['Prime濕式熟成肋眼牛排', '純盤克夏豬法式里肌', '老饕牛(肋眼上蓋)', '前菜蔥韭菜鍋餅', '奶蓋客家擂茶'],
+                  emoji: '🍽️'
+                },
+                {
+                  id: 'q1-b',
+                  hint: '夜市逛起來',
+                  reveal: '夜市逛起來',
+                  desc: '羅東或東門夜市走起，從蔥油餅、卜肉吃到包心粉圓，最道地的自由饗宴！',
+                  menu: [],
+                  emoji: '🍢'
+                }
+              ]
+            },
+            { id: 's1-10', type: 'normal', icon: '🏡', tag: '住宿', title: '回阿姨家 (珍珠二路)', desc: '回到溫暖舒適的落腳處好好休息，為明天充電。' }
+          ],
+          day2: [
+            { id: 's2-1', type: 'normal', icon: '🍳', tag: '早餐', title: '先在冬山找早餐', desc: '悠閒享用在地早餐' },
+            {
+              id: 's2-2',
+              type: 'normal',
+              icon: '🍡',
+              tag: '觀光工廠',
+              title: '一米特',
+              desc: '米食文創與試吃',
+              menu: ['麻糬', '米餅', '冷泉果凍']
+            },
+            { id: 's2-3', type: 'normal', icon: '🐟', tag: '觀光工廠', title: '大鯖魚夢工廠', desc: '鯖魚知識與魚料理體驗' },
+            { id: 's2-4', type: 'normal', icon: '🌊', tag: '海景', title: '南方澳觀景臺、情人灣', desc: '飽覽海景與沙灘散步' },
+            {
+              id: 'q2-sunny',
+              type: 'choice',
+              questId: 'q2',
+              questTitle: 'Day 2 午餐',
+              questSubtitle: '南方澳美食 4 選 1！點擊提示卡片揭曉店家',
+              options: [
+                {
+                  id: 'q2-a',
+                  hint: '宜蘭最強烤雞',
+                  reveal: '番割田甕缸雞',
+                  desc: '外皮酥脆多汁的炭烤全雞',
+                  menu: ['甕缸雞', '雞油悶筍', '山蘇', '海鮮卷'],
+                  emoji: '🍗'
+                },
+                {
+                  id: 'q2-b',
+                  hint: '文青台菜定食',
+                  reveal: '午鯖',
+                  desc: '結合在地漁獲的質感定食',
+                  menu: ['一夜干定食', '鯖魚定食', '滷肉飯'],
+                  emoji: '🍱'
+                },
+                {
+                  id: 'q2-c',
+                  hint: '來漁港就要吃海鮮',
+                  reveal: '壽星自選海鮮餐廳或代客料理',
+                  desc: '新鮮漁獲現挑現煮，想吃什麼壽星說了算！',
+                  menu: [],
+                  emoji: '🦀'
+                },
+                {
+                  id: 'q2-d',
+                  hint: 'google評論4.9星小吃店',
+                  reveal: '漁町小吃',
+                  desc: '高評價在地隱藏版小吃',
+                  menu: ['海鮮湯麵', '燙小卷', '魯肉飯'],
+                  emoji: '⭐'
+                }
+              ]
+            },
+            {
+              id: 'q3-sunny',
+              type: 'choice',
+              questId: 'q3',
+              questTitle: 'Day 2 晚餐',
+              questSubtitle: '旅程壓軸晚餐 3 選 1！點擊盲盒決定最後一餐',
+              options: [
+                {
+                  id: 'q3-a',
+                  hint: '西餐',
+                  reveal: '安口餐桌',
+                  desc: '溫馨質感義法料理',
+                  menu: ['手作義大利麵', '排餐', '燉飯'],
+                  emoji: '🥩'
+                },
+                {
+                  id: 'q3-b',
+                  hint: '火鍋',
+                  reveal: '富美海鮮',
+                  desc: '超人氣活體海鮮火鍋',
+                  menu: ['海鮮盤', '活蟹', '鮮魚湯底'],
+                  emoji: '🍲'
+                },
+                {
+                  id: 'q3-c',
+                  hint: '在地美食',
+                  reveal: '當天看想吃什麼，就交給壽星選了',
+                  desc: '完全客製化，隨心所欲吃遍宜蘭！',
+                  menu: [],
+                  emoji: '🎲'
+                }
+              ]
+            },
+            { id: 's2-7', type: 'normal', icon: '🎁', tag: '伴手禮', title: '市區買伴手禮', desc: '採買宜蘭名產帶回台北' },
+            { id: 's2-8', type: 'normal', icon: '🔑', tag: '還車', title: '轉運站還車', desc: '結束自駕' },
+            { id: 's2-9', type: 'normal', icon: '🚌', tag: '賦歸', title: '搭客運回台北', desc: '滿載回憶回家' }
+          ]
+        },
+        rainy: {
+          day1: [
+            { id: 'r1-1', type: 'normal', icon: '🚌', tag: '集合', title: '台北轉運站', desc: '出發集合' },
+            { id: 'r1-2', type: 'normal', icon: '📍', tag: '抵達', title: '宜蘭轉運站', desc: '抵達宜蘭' },
+            { id: 'r1-3', type: 'normal', icon: '🛵', tag: '租車', title: '永定租車', desc: '取車展開旅程' },
+            { id: 'r1-4', type: 'normal', icon: '🎨', tag: '景點', title: '幾米廣場、公園', desc: '經典繪本裝置藝術拍照' },
+            {
+              id: 'r1-5',
+              type: 'normal',
+              icon: '🍣',
+              tag: '午餐',
+              title: '鮨兵衛',
+              desc: '特色日式料理',
+              menu: ['招牌生魚片丼', '炙燒比目魚鰭邊', '鮭魚卵手捲']
+            },
+            { id: 'r1-6', type: 'normal', icon: '🛍️', tag: '文創', title: '蘭陽原創館', desc: '原住民文創與市集' },
+            { id: 'r1-7', type: 'normal', icon: '🍶', tag: '文化', title: '甲子蘭酒文物館', desc: '百年酒廠文化與紅露酒' },
+            { id: 'r1-8', type: 'normal', icon: '🏬', tag: '室內逛街', title: '新月廣場', desc: '逛街、躲雨吹暖氣' },
+            {
+              id: 'q1-rainy',
+              type: 'choice',
+              questId: 'q1',
+              questTitle: 'Day 1 晚餐',
+              questSubtitle: '聖誕夜想怎麼慶祝？點擊盲盒揭曉店家與必點推薦！',
+              options: [
+                {
+                  id: 'q1-a',
+                  hint: '無菜單料理',
+                  reveal: '轉剭喀',
+                  desc: '主打創意無菜單鐵板/日式料理，每道菜都是主廚的驚喜，適合生日慶祝！',
+                  menu: ['Prime濕式熟成肋眼牛排', '純盤克夏豬法式里肌', '老饕牛(肋眼上蓋)', '前菜蔥韭菜鍋餅', '奶蓋客家擂茶'],
+                  emoji: '🍽️'
+                },
+                {
+                  id: 'q1-b',
+                  hint: '夜市逛起來',
+                  reveal: '夜市逛起來',
+                  desc: '羅東或東門夜市走起，從蔥油餅、卜肉吃到包心粉圓，最道地的自由饗宴！',
+                  menu: [],
+                  emoji: '🍢'
+                }
+              ]
+            },
+            { id: 'r1-10', type: 'normal', icon: '🏡', tag: '住宿', title: '回阿姨家 (珍珠二路)', desc: '回到溫暖舒適的落腳處好好休息，為明天充電。' }
+          ],
+          day2: [
+            { id: 'r2-1', type: 'normal', icon: '🍳', tag: '早餐', title: '先在冬山找早餐', desc: '悠閒享用在地早餐' },
+            { id: 'r2-2', type: 'normal', icon: '🍜', tag: '觀光工廠', title: '虎牌米粉觀光工廠', desc: '復古懷舊拍照與米粉吃到飽' },
+            { id: 'r2-3', type: 'normal', icon: '🏭', tag: '觀光工廠', title: '溪河水產觀光工廠', desc: '手作體驗與新鮮水產' },
+            { id: 'r2-4', type: 'normal', icon: '🍰', tag: '午餐', title: '午餐時間', desc: '觀光工廠你有很多食物，下午再找點下午茶' },
+            {
+              id: 'q3-rainy',
+              type: 'choice',
+              questId: 'q3',
+              questTitle: 'Day 2 晚餐',
+              questSubtitle: '旅程壓軸晚餐 3 選 1！點擊盲盒決定最後一餐',
+              options: [
+                {
+                  id: 'q3-a',
+                  hint: '西餐',
+                  reveal: '安口餐桌',
+                  desc: '溫馨質感義法料理',
+                  menu: ['手作義大利麵', '排餐', '燉飯'],
+                  emoji: '🥩'
+                },
+                {
+                  id: 'q3-b',
+                  hint: '火鍋',
+                  reveal: '富美海鮮',
+                  desc: '超人氣活體海鮮火鍋',
+                  menu: ['海鮮盤', '活蟹', '鮮魚湯底'],
+                  emoji: '🍲'
+                },
+                {
+                  id: 'q3-c',
+                  hint: '在地美食',
+                  reveal: '當天看想吃什麼，就交給壽星選了',
+                  desc: '完全客製化，隨心所欲吃遍宜蘭！',
+                  menu: [],
+                  emoji: '🎲'
+                }
+              ]
+            },
+            { id: 'r2-7', type: 'normal', icon: '🎁', tag: '伴手禮', title: '市區買伴手禮', desc: '採買宜蘭名產帶回台北' },
+            { id: 'r2-8', type: 'normal', icon: '🔑', tag: '還車', title: '轉運站還車', desc: '結束自駕' },
+            { id: 'r2-9', type: 'normal', icon: '🚌', tag: '賦歸', title: '搭客運回台北', desc: '滿載回憶回家' }
+          ]
+        }
+      };
+    }
+
+    // =========================================
+    // 2. 狀態管理與 localStorage
+    // =========================================
+    let state = {
+      weather: 'sunny',
+      data: createDefaultData(),
+      selections: { q1: null, q2: null, q3: null },
+      revealedCards: [], // 只有在此陣列中的 optionId 才會顯示答案
+      hasCelebrated: { sunny: false, rainy: false }
+    };
+
+    let editingTarget = null;
+    let dragInfo = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.data && parsed.data.sunny && parsed.data.rainy) {
+          state = {
+            weather: parsed.weather === 'rainy' ? 'rainy' : 'sunny',
+            data: parsed.data,
+            selections: parsed.selections || { q1: null, q2: null, q3: null },
+            revealedCards: Array.isArray(parsed.revealedCards) ? parsed.revealedCards : [],
+            hasCelebrated: parsed.hasCelebrated || { sunny: false, rainy: false }
+          };
+        }
+      } catch (e) {
+        console.warn('讀取 localStorage 失敗，使用預設資料', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('寫入 localStorage 失敗', e);
+      }
+    }
+
+    function getActiveQuests() {
+      return state.weather === 'sunny' ? ['q1', 'q2', 'q3'] : ['q1', 'q3'];
+    }
+
+    function findChoiceItem(questId) {
+      const days = state.data[state.weather];
+      for (const dayKey of ['day1', 'day2']) {
+        const found = days[dayKey].find(it => it.type === 'choice' && it.questId === questId);
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function findSelectedOption(questId) {
+      const optId = state.selections[questId];
+      if (!optId) return null;
+      const choiceItem = findChoiceItem(questId);
+      if (!choiceItem) return null;
+      return choiceItem.options.find(o => o.id === optId) || null;
+    }
+
+    function getProgress() {
+      const active = getActiveQuests();
+      const done = active.filter(qId => !!state.selections[qId]).length;
+      return { done, total: active.length };
+    }
+
+    // =========================================
+    // 3. 天氣切換 & 盲盒揭曉邏輯
+    // =========================================
+    function setWeather(mode) {
+      if (state.weather === mode) return;
+      state.weather = mode;
+      saveState();
+      updateWeatherButtons();
+      renderAll();
+      showToast(mode === 'sunny' ? '已切換為晴天行程' : '已切換為雨天備案', mode === 'sunny' ? '☀️' : '🌧️');
+    }
+
+    function updateWeatherButtons() {
+      const btnSunny = document.getElementById('btn-sunny');
+      const btnRainy = document.getElementById('btn-rainy');
+      if (state.weather === 'sunny') {
+        btnSunny.className = 'min-h-[36px] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 bg-white text-amber-700 shadow-sm';
+        btnRainy.className = 'min-h-[36px] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 text-ink-soft';
+      } else {
+        btnRainy.className = 'min-h-[36px] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 bg-pine text-white shadow-sm';
+        btnSunny.className = 'min-h-[36px] px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-all duration-200 text-ink-soft';
+      }
+    }
+
+    function handleCardClick(questId, optionId) {
+      const isRevealed = state.revealedCards.includes(optionId);
+      if (!isRevealed) {
+        state.revealedCards.push(optionId);
+        state.selections[questId] = optionId;
+        fireConfetti(32);
+      } else if (state.selections[questId] !== optionId) {
+        state.selections[questId] = optionId;
+        fireConfetti(20);
+      }
+      saveState();
+      renderAll(optionId);
+      checkAllComplete();
+    }
+
+    function hideCard(questId, optionId, event) {
+      event.stopPropagation();
+      state.revealedCards = state.revealedCards.filter(id => id !== optionId);
+      if (state.selections[questId] === optionId) {
+        state.selections[questId] = null;
+        state.hasCelebrated[state.weather] = false;
+      }
+      saveState();
+      renderAll();
+      showToast('已蓋回盲盒！', '🙈');
+    }
+
+    function resetQuest(questId, event) {
+      event.stopPropagation();
+      const choiceItem = findChoiceItem(questId);
+      if (choiceItem) {
+        const idsToRemove = new Set(choiceItem.options.map(o => o.id));
+        state.revealedCards = state.revealedCards.filter(id => !idsToRemove.has(id));
+      }
+      state.selections[questId] = null;
+      state.hasCelebrated[state.weather] = false;
+      saveState();
+      renderAll();
+      showToast('已全部蓋回盲盒，可以重新選擇！', '🔄');
+    }
+
+    function checkAllComplete() {
+      const { done, total } = getProgress();
+      if (done === total && !state.hasCelebrated[state.weather]) {
+        state.hasCelebrated[state.weather] = true;
+        saveState();
+        setTimeout(() => {
+          fireConfetti(110);
+          showToast('🎉 恭喜阿勇通關！往下查看專屬證書', '🏆');
+        }, 280);
+      }
+    }
+
+    // =========================================
+    // 4. 行程順序調整（▲ 上移 / ▼ 下移 & 拖曳）
+    // =========================================
+    function moveItem(dayKey, index, direction) {
+      const list = state.data[state.weather][dayKey];
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= list.length) return;
+      const [moved] = list.splice(index, 1);
+      list.splice(targetIndex, 0, moved);
+      saveState();
+      renderAll();
+      showToast(direction < 0 ? '已往上移動！' : '已往下移動！', direction < 0 ? '▲' : '▼');
+    }
+
+    function handleDragStart(event, dayKey, index) {
+      dragInfo = { dayKey, index };
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', `${dayKey}:${index}`);
+      event.currentTarget.classList.add('is-dragging');
+    }
+
+    function handleDragEnd(event) {
+      event.currentTarget.classList.remove('is-dragging');
+      document.querySelectorAll('.drag-over-top').forEach(el => el.classList.remove('drag-over-top'));
+      dragInfo = null;
+    }
+
+    function handleDragOver(event, dayKey) {
+      if (!dragInfo || dragInfo.dayKey !== dayKey) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      event.currentTarget.classList.add('drag-over-top');
+    }
+
+    function handleDragLeave(event) {
+      event.currentTarget.classList.remove('drag-over-top');
+    }
+
+    function handleDrop(event, dayKey, targetIndex) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('drag-over-top');
+      if (!dragInfo || dragInfo.dayKey !== dayKey) return;
+      const fromIndex = dragInfo.index;
+      if (fromIndex === targetIndex) return;
+      const list = state.data[state.weather][dayKey];
+      const [moved] = list.splice(fromIndex, 1);
+      list.splice(targetIndex, 0, moved);
+      dragInfo = null;
+      saveState();
+      renderAll();
+      showToast('已調整行程順序！', '↕️');
+    }
+
+    // =========================================
+    // 5. 行程新增 / 編輯 / 刪除 / 還原預設
+    // =========================================
+    function openAddModal(dayKey) {
+      editingTarget = { mode: 'add', dayKey };
+      document.getElementById('item-modal-title').textContent = `➕ 新增 ${dayKey === 'day1' ? 'Day 1' : 'Day 2'} 行程`;
+      document.getElementById('input-title').value = '';
+      document.getElementById('input-tag').value = '';
+      document.getElementById('input-desc').value = '';
+      document.getElementById('input-menu').value = '';
+      document.getElementById('btn-delete-item').classList.add('hidden');
+      showModal('item-modal');
+    }
+
+    function openEditModal(dayKey, itemId) {
+      const list = state.data[state.weather][dayKey];
+      const item = list.find(it => it.id === itemId);
+      if (!item) return;
+      editingTarget = { mode: 'edit', dayKey, itemId };
+      document.getElementById('item-modal-title').textContent = '✏️ 編輯行程';
+      document.getElementById('input-title').value = item.title || '';
+      document.getElementById('input-tag').value = item.tag || '';
+      document.getElementById('input-desc').value = item.desc || '';
+      document.getElementById('input-menu').value = Array.isArray(item.menu) ? item.menu.join('、') : '';
+      document.getElementById('btn-delete-item').classList.remove('hidden');
+      showModal('item-modal');
+    }
+
+    function closeItemModal() {
+      hideModal('item-modal');
+      editingTarget = null;
+    }
+
+    function saveItemForm(event) {
+      event.preventDefault();
+      if (!editingTarget) return;
+
+      const title = document.getElementById('input-title').value.trim();
+      const tag = document.getElementById('input-tag').value.trim();
+      const desc = document.getElementById('input-desc').value.trim();
+      const menuRaw = document.getElementById('input-menu').value.trim();
+      const menu = menuRaw
+        ? menuRaw.split(/[、,，\n]+/).map(s => s.trim()).filter(Boolean)
+        : [];
+      if (!title || !desc) return;
+
+      const list = state.data[state.weather][editingTarget.dayKey];
+
+      if (editingTarget.mode === 'add') {
+        list.push({
+          id: `custom-${Date.now()}`,
+          type: 'normal',
+          icon: '📌',
+          tag: tag || '自訂行程',
+          title,
+          desc,
+          menu
+        });
+        showToast('已新增行程！', '✨');
+      } else {
+        const item = list.find(it => it.id === editingTarget.itemId);
+        if (item) {
+          item.title = title;
+          item.tag = tag;
+          item.desc = desc;
+          item.menu = menu;
+          showToast('已更新行程內容！', '✅');
+        }
+      }
+
+      saveState();
+      closeItemModal();
+      renderAll();
+    }
+
+    function deleteCurrentItem() {
+      if (!editingTarget || editingTarget.mode !== 'edit') return;
+      const list = state.data[state.weather][editingTarget.dayKey];
+      state.data[state.weather][editingTarget.dayKey] = list.filter(it => it.id !== editingTarget.itemId);
+      saveState();
+      closeItemModal();
+      renderAll();
+      showToast('已刪除該行程', '🗑️');
+    }
+
+    function openResetModal() { showModal('reset-modal'); }
+    function closeResetModal() { hideModal('reset-modal'); }
+
+    function confirmResetData() {
+      state.data = createDefaultData();
+      state.selections = { q1: null, q2: null, q3: null };
+      state.revealedCards = [];
+      state.hasCelebrated = { sunny: false, rainy: false };
+      saveState();
+      closeResetModal();
+      renderAll();
+      showToast('已還原預設行程資料！', '↺');
+    }
+
+    function openScreenshotModal() { showModal('screenshot-modal'); }
+    function closeScreenshotModal() { hideModal('screenshot-modal'); }
+
+    function showModal(id) {
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function hideModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+      document.body.style.overflow = '';
+    }
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // 渲染推薦必點標籤
+    function renderMenuTags(menu, isDark = false) {
+      if (!Array.isArray(menu) || menu.length === 0) return '';
+      if (isDark) {
+        return `
+          <div class="mt-2 pt-2 border-t border-white/20">
+            <div class="text-[11px] font-bold text-gold mb-1.5">🍽️ 網友推薦必點</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${menu.map(m => `<span class="text-[11px] px-2 py-0.5 rounded-md bg-white/15 text-white leading-snug">${esc(m)}</span>`).join('')}
+            </div>
+          </div>
+        `;
+      }
+      return `
+        <div class="mt-2.5 pt-2.5 border-t border-[#EFE7D9]">
+          <div class="text-[11px] font-bold text-brick mb-1.5 flex items-center gap-1">
+            <span>🍽️</span> 網友推薦必點
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${menu.map(m => `<span class="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-gold-soft text-pine border border-gold/40">${esc(m)}</span>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // 渲染排序按鈕（▲ 上移 / ▼ 下移）
+    function renderOrderButtons(dayKey, idx, total) {
+      const isFirst = idx === 0;
+      const isLast = idx === total - 1;
+      return `
+        <div class="inline-flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onclick="event.stopPropagation(); moveItem('${dayKey}', ${idx}, -1)"
+            ${isFirst ? 'disabled' : ''}
+            class="min-w-[36px] min-h-[36px] px-2 py-1 rounded-xl border text-xs font-bold transition-colors flex items-center justify-center shrink-0 ${
+              isFirst
+                ? 'bg-cream/50 border-[#EAE0CE] text-ink-soft/35 cursor-not-allowed'
+                : 'bg-cream hover:bg-[#EFE7D9] border-[#E4D8C4] text-ink-soft hover:text-pine'
+            }"
+            title="上移"
+            aria-label="上移"
+          >
+            ▲
+          </button>
+          <button
+            type="button"
+            onclick="event.stopPropagation(); moveItem('${dayKey}', ${idx}, 1)"
+            ${isLast ? 'disabled' : ''}
+            class="min-w-[36px] min-h-[36px] px-2 py-1 rounded-xl border text-xs font-bold transition-colors flex items-center justify-center shrink-0 ${
+              isLast
+                ? 'bg-cream/50 border-[#EAE0CE] text-ink-soft/35 cursor-not-allowed'
+                : 'bg-cream hover:bg-[#EFE7D9] border-[#E4D8C4] text-ink-soft hover:text-pine'
+            }"
+            title="下移"
+            aria-label="下移"
+          >
+            ▼
+          </button>
+        </div>
+      `;
+    }
+
+    // =========================================
+    // 6. 畫面渲染
+    // =========================================
+    function renderAll(animatedOptionId = null) {
+      renderProgress();
+      renderTimeline(animatedOptionId);
+      renderCertificates();
+    }
+
+    function renderProgress() {
+      const { done, total } = getProgress();
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      document.getElementById('progress-text').textContent = `已完成 ${done} / ${total} 關`;
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+      document.getElementById('progress-badge-icon').textContent = done === total ? '🎉' : '🎄';
+    }
+
+    function renderTimeline(animatedOptionId = null) {
+      const root = document.getElementById('timeline-root');
+      const dayMeta = [
+        { key: 'day1', badge: 'Day 1', date: '12/25（五）', sub: '聖誕啟程・市區散步與微醺夜', emoji: '🎅' },
+        { key: 'day2', badge: 'Day 2', date: '12/26（六）', sub: '冬山早餐・吃喝玩樂滿載而歸', emoji: '🎁' }
+      ];
+
+      let questCounter = 0;
+
+      root.innerHTML = dayMeta.map(meta => {
+        const items = state.data[state.weather][meta.key] || [];
+        const itemsHtml = items.map((item, idx) => {
+          const isLast = idx === items.length - 1;
+
+          // 一般行程卡片
+          if (item.type === 'normal') {
+            return `
+              <div
+                class="relative pl-9 pb-4 transition-all"
+                draggable="true"
+                ondragstart="handleDragStart(event, '${meta.key}', ${idx})"
+                ondragend="handleDragEnd(event)"
+                ondragover="handleDragOver(event, '${meta.key}')"
+                ondragleave="handleDragLeave(event)"
+                ondrop="handleDrop(event, '${meta.key}', ${idx})"
+              >
+                ${!isLast ? `<div class="absolute left-[13px] top-7 bottom-0 w-0.5 bg-[#E2D6C2]"></div>` : `<div class="absolute left-[13px] top-7 h-5 w-0.5 bg-[#E2D6C2]/70"></div>`}
+                <div class="absolute left-0 top-1.5 w-7 h-7 rounded-full flex items-center justify-center text-sm bg-parchment border-2 border-pine/25 shadow-sm cursor-grab active:cursor-grabbing" title="按住可拖移排序">
+                  ${esc(item.icon || '📍')}
+                </div>
+
+                <div class="bg-parchment rounded-2xl p-3.5 sm:p-4 border border-[#E9DFCE] shadow-sm hover:border-pine/30 transition-colors">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                      ${
+                        item.tag
+                          ? `<span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-pine/10 text-pine mb-1 whitespace-nowrap">${esc(item.tag)}</span>`
+                          : ''
+                      }
+                      <h3 class="font-bold text-[15px] text-ink leading-snug break-words">
+                        ${esc(item.title)}
+                      </h3>
+                    </div>
+
+                    <div class="flex items-center gap-1 shrink-0">
+                      ${renderOrderButtons(meta.key, idx, items.length)}
+                      <button
+                        type="button"
+                        onclick="openEditModal('${meta.key}', '${esc(item.id)}')"
+                        class="shrink-0 min-h-[36px] px-2.5 py-1 rounded-xl bg-cream hover:bg-[#EFE7D9] border border-[#E4D8C4] text-[11px] font-bold text-ink-soft hover:text-pine flex items-center justify-center gap-1 transition-colors whitespace-nowrap"
+                        aria-label="編輯 ${esc(item.title)}"
+                      >
+                        <span>✏️</span><span class="hidden sm:inline">編輯</span>
+                      </button>
+                    </div>
+                  </div>
+                  <p class="text-xs sm:text-[13px] text-ink-soft leading-relaxed mt-1.5">
+                    ${esc(item.desc)}
+                  </p>
+                  ${renderMenuTags(item.menu, false)}
+                </div>
+              </div>
+            `;
+          }
+
+          // 選擇題盲盒關卡（嚴格分離正面與背面：未點選前只顯示提示盲盒，絕不顯示答案！）
+          if (item.type === 'choice') {
+            questCounter += 1;
+            const currentQuestNum = questCounter;
+            const selectedOpt = findSelectedOption(item.questId);
+            const anyRevealed = item.options.some(o => state.revealedCards.includes(o.id));
+
+            return `
+              <div
+                class="relative pl-9 pb-5 transition-all"
+                draggable="true"
+                ondragstart="handleDragStart(event, '${meta.key}', ${idx})"
+                ondragend="handleDragEnd(event)"
+                ondragover="handleDragOver(event, '${meta.key}')"
+                ondragleave="handleDragLeave(event)"
+                ondrop="handleDrop(event, '${meta.key}', ${idx})"
+              >
+                ${!isLast ? `<div class="absolute left-[13px] top-7 bottom-0 w-0.5 bg-[#E2D6C2]"></div>` : `<div class="absolute left-[13px] top-7 h-5 w-0.5 bg-[#E2D6C2]/70"></div>`}
+                <div class="absolute left-0 top-1.5 w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shadow-md border-2 border-white cursor-grab active:cursor-grabbing ${
+                  selectedOpt ? 'bg-gold text-white' : 'bg-brick text-white animate-pulse'
+                }" title="按住可拖移排序">
+                  ${selectedOpt ? '✓' : '★'}
+                </div>
+
+                <div class="rounded-3xl p-4 sm:p-5 border-2 border-gold/70 bg-gold-soft shadow-card">
+                  <div class="flex items-start justify-between gap-2 mb-3.5">
+                    <div class="min-w-0">
+                      <div class="inline-flex items-center gap-1 text-[11px] font-black tracking-wide px-2.5 py-0.5 rounded-full bg-brick text-white mb-1.5 whitespace-nowrap shrink-0">
+                        🎲 選擇關卡 ${currentQuestNum}
+                      </div>
+                      <h3 class="font-display font-black text-base sm:text-lg text-pine">
+                        ${esc(item.questTitle)}
+                      </h3>
+                      <p class="text-xs text-ink-soft mt-0.5">${esc(item.questSubtitle)}</p>
+                    </div>
+
+                    <div class="flex flex-col items-end gap-1.5 shrink-0">
+                      ${renderOrderButtons(meta.key, idx, items.length)}
+                      ${
+                        anyRevealed
+                          ? `<button
+                              type="button"
+                              onclick="resetQuest('${esc(item.questId)}', event)"
+                              class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white border border-[#E0D3BC] text-ink-soft hover:text-brick hover:border-brick/40 transition-colors whitespace-nowrap shrink-0"
+                            >
+                              全部蓋回
+                            </button>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+
+                  <!-- 手機單欄 (grid-cols-1)，桌機對稱雙欄等高 (sm:grid-cols-2 items-stretch) -->
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
+                    ${item.options.map((opt, oIdx) => {
+                      const isRevealed = state.revealedCards.includes(opt.id);
+                      const isSelected = state.selections[item.questId] === opt.id;
+                      const shouldAnim = animatedOptionId === opt.id;
+
+                      if (!isRevealed) {
+                        // 正面：只顯示神秘盲盒提示（答案完全不存在於 DOM 中，確保絕不提前劇透）
+                        return `
+                          <div
+                            class="flex flex-col justify-between rounded-2xl bg-white border-2 border-dashed border-gold p-4 shadow-sm hover:border-brick hover:-translate-y-0.5 transition-all cursor-pointer h-full min-h-[196px]"
+                            onclick="handleCardClick('${esc(item.questId)}', '${esc(opt.id)}')"
+                            role="button"
+                            tabindex="0"
+                            aria-label="揭曉選項 ${oIdx + 1}"
+                          >
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="text-[11px] font-black text-brick bg-brick/10 px-2.5 py-1 rounded-full whitespace-nowrap shrink-0">
+                                選項 ${oIdx + 1}
+                              </span>
+                              <span class="text-[11px] font-bold text-gold whitespace-nowrap shrink-0">
+                                ？神秘盲盒
+                              </span>
+                            </div>
+
+                            <p class="font-bold text-[16px] text-ink leading-snug my-5 text-center">
+                              「${esc(opt.hint)}」
+                            </p>
+
+                            <div class="w-full py-2.5 px-3 rounded-xl bg-pine hover:bg-pine-light text-white text-xs font-bold text-center whitespace-nowrap transition-colors">
+                              查看提示並翻牌 ✨
+                            </div>
+                          </div>
+                        `;
+                      }
+
+                      // 背面：使用者點擊後才渲染揭曉的答案卡片
+                      return `
+                        <div
+                          class="flex flex-col justify-between rounded-2xl p-4 text-white shadow-md cursor-pointer h-full min-h-[196px] transition-all ${
+                            shouldAnim ? 'card-reveal-anim' : ''
+                          } ${
+                            isSelected
+                              ? 'bg-gradient-to-br from-pine via-pine-light to-pine selected-ring'
+                              : 'bg-gradient-to-br from-[#6B7168] to-[#52574F]'
+                          }"
+                          onclick="handleCardClick('${esc(item.questId)}', '${esc(opt.id)}')"
+                          role="button"
+                          tabindex="0"
+                        >
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-lg shrink-0">${esc(opt.emoji)}</span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                              <span class="text-[10px] font-black px-2.5 py-1 rounded-full whitespace-nowrap shrink-0 ${
+                                isSelected ? 'bg-gold text-ink' : 'bg-white/20 text-white'
+                              }">
+                                ${isSelected ? '✓ 已選擇' : '點此改選'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div class="mt-3 flex-1">
+                            <div class="font-display font-black text-[16px] leading-snug">
+                              ${esc(opt.reveal)}
+                            </div>
+                            <p class="text-[12px] text-white/90 leading-relaxed mt-1.5">
+                              ${esc(opt.desc)}
+                            </p>
+                            ${renderMenuTags(opt.menu, true)}
+                          </div>
+
+                          <div class="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-white/15 text-[11px]">
+                            <span class="text-white/75 truncate">提示：${esc(opt.hint)}</span>
+                            <button
+                              type="button"
+                              onclick="hideCard('${esc(item.questId)}', '${esc(opt.id)}', event)"
+                              class="px-2 py-0.5 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold whitespace-nowrap shrink-0 transition-colors"
+                            >
+                              蓋回盲盒
+                            </button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
+            `;
+          }
+
+          return '';
+        }).join('');
+
+        return `
+          <section id="${meta.key}" class="scroll-mt-24">
+            <div class="flex items-center gap-3 mb-4 px-1">
+              <div class="bg-pine text-gold font-display font-black text-sm px-3.5 py-1.5 rounded-2xl shadow-sm shrink-0 flex items-center gap-1.5 whitespace-nowrap">
+                <span>${meta.emoji}</span>
+                <span>${meta.badge}</span>
+              </div>
+              <div class="min-w-0">
+                <div class="font-display font-black text-lg text-pine leading-tight">${meta.date}</div>
+                <div class="text-xs text-ink-soft truncate">${meta.sub}</div>
+              </div>
+            </div>
+
+            <div>${itemsHtml}</div>
+
+            <!-- ➕ 新增行程按鈕 -->
+            <div class="pl-9 pt-1">
+              <button
+                type="button"
+                onclick="openAddModal('${meta.key}')"
+                class="w-full min-h-[44px] py-3 px-4 rounded-2xl border-2 border-dashed border-pine/30 bg-white/70 hover:bg-pine/5 hover:border-pine/60 text-pine text-xs font-bold flex items-center justify-center gap-1.5 transition-all"
+              >
+                <span>➕</span> 新增行程
+              </button>
+            </div>
+          </section>
+        `;
+      }).join('');
+    }
+
+    function buildCertificateHtml() {
+      const { done, total } = getProgress();
+      const allDone = done === total;
+      const isSunny = state.weather === 'sunny';
+
+      const buildDayRows = (dayKey) => {
+        const items = state.data[state.weather][dayKey] || [];
+        return items.map(it => {
+          if (it.type === 'normal') {
+            return `
+              <li class="flex items-start gap-2 text-xs leading-snug">
+                <span class="shrink-0 mt-0.5">${esc(it.icon || '📍')}</span>
+                <span class="font-medium text-ink">${esc(it.title)}</span>
+              </li>
+            `;
+          }
+          const opt = findSelectedOption(it.questId);
+          return `
+            <li class="flex items-start gap-2 text-xs leading-snug bg-gold-soft/80 rounded-xl p-2 border border-gold/40">
+              <span class="shrink-0 mt-0.5">${opt ? esc(opt.emoji) : '❓'}</span>
+              <div>
+                <span class="font-bold text-brick">${esc(it.questTitle)}：</span>
+                <span class="font-black ${opt ? 'text-pine' : 'text-ink-soft'}">
+                  ${opt ? esc(opt.reveal) : '尚未翻牌選擇'}
+                </span>
+              </div>
+            </li>
+          `;
+        }).join('');
+      };
+
+      return `
+        <div class="relative bg-parchment rounded-3xl p-5 sm:p-6 shadow-cert border-[3px] border-pine overflow-hidden">
+          <div class="absolute inset-2 rounded-2xl border border-dashed border-gold/70 pointer-events-none"></div>
+
+          <div class="relative z-10 space-y-4">
+            <div class="text-center border-b border-[#E9DFCE] pb-3.5">
+              <div class="inline-flex items-center gap-1.5 text-[11px] font-black tracking-wider text-brick bg-brick/10 px-3 py-1 rounded-full mb-2 whitespace-nowrap">
+                🎄 小豬豬阿勇 33歲生日限定 🎂
+              </div>
+              <h3 class="font-display text-xl font-black text-pine">
+                宜蘭旅遊大冒險・通關證書
+              </h3>
+              <div class="flex items-center justify-center gap-2 mt-2 text-xs font-bold">
+                <span class="px-2.5 py-0.5 rounded-full bg-cream border border-[#E5DAC6] text-ink whitespace-nowrap">
+                  ${isSunny ? '☀️ 晴天行程' : '🌧️ 雨天備案'}
+                </span>
+                <span class="px-2.5 py-0.5 rounded-full whitespace-nowrap ${allDone ? 'bg-pine text-gold' : 'bg-[#EFE7D9] text-ink-soft'}">
+                  ${allDone ? '✨ 全部通關！' : `進度 ${done}/${total}`}
+                </span>
+              </div>
+            </div>
+
+            <div class="space-y-3.5">
+              <div class="bg-cream/80 rounded-2xl p-3.5 border border-[#EAE0CE]">
+                <div class="text-xs font-black text-pine mb-2 flex items-center gap-1.5">
+                  <span>🎅</span> Day 1｜12/25（五）
+                </div>
+                <ul class="space-y-1.5">${buildDayRows('day1')}</ul>
+              </div>
+
+              <div class="bg-cream/80 rounded-2xl p-3.5 border border-[#EAE0CE]">
+                <div class="text-xs font-black text-pine mb-2 flex items-center gap-1.5">
+                  <span>🎁</span> Day 2｜12/26（六）
+                </div>
+                <ul class="space-y-1.5">${buildDayRows('day2')}</ul>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-[#E9DFCE] flex items-center justify-between text-[11px] text-ink-soft font-medium">
+              <span>📅 2026/12/25 – 12/26</span>
+              <span class="font-bold text-pine">壽星：小豬豬阿勇 🐷</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCertificates() {
+      const html = buildCertificateHtml();
+      document.getElementById('certificate-card-mount').innerHTML = html;
+      document.getElementById('modal-certificate-mount').innerHTML = html;
+    }
+
+    // =========================================
+    // 7. 一鍵複製 LINE 文字 & Toast
+    // =========================================
+    function copyLineText() {
+      const isSunny = state.weather === 'sunny';
+      const formatDay = (dayKey) => {
+        return (state.data[state.weather][dayKey] || []).map(it => {
+          if (it.type === 'normal') {
+            const menuStr = Array.isArray(it.menu) && it.menu.length ? `（必點：${it.menu.join('、')}）` : '';
+            return `• ${it.title}${menuStr}`;
+          }
+          const opt = findSelectedOption(it.questId);
+          const optMenuStr = opt && Array.isArray(opt.menu) && opt.menu.length ? `（必點：${opt.menu.join('、')}）` : '';
+          return `★ ${it.questTitle}：${opt ? opt.reveal + optMenuStr : '尚未選擇'}`;
+        }).join('\n');
+      };
+
+      const text = [
+        '🎄 宜蘭旅遊大冒險 🎂',
+        `目前模式：${isSunny ? '☀️ 晴天行程' : '🌧️ 雨天備案'}`,
+        '──────────────',
+        '【Day 1｜12/25（五）】',
+        formatDay('day1'),
+        '',
+        '【Day 2｜12/26（六）】',
+        formatDay('day2'),
+        '──────────────',
+        '祝我們家小豬豬阿勇 33 歲生日快樂！🐷✨'
+      ].join('\n');
+
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+
+      try {
+        document.execCommand('copy');
+        showToast('已複製！快貼到 LINE 傳給我吧～', '📋');
+      } catch (err) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => {
+            showToast('已複製！快貼到 LINE 傳給我吧～', '📋');
+          });
+        } else {
+          showToast('請改用「預覽截圖卡片」回傳喔！', '📸');
+        }
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(message, icon = '✅') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = message;
+      document.getElementById('toast-icon').textContent = icon;
+      toast.classList.remove('opacity-0', 'translate-y-3');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-3');
+      }, 2400);
+    }
+
+    // =========================================
+    // 8. 背景微雪與彩帶動畫
+    // =========================================
+    function initSnow() {
+      const container = document.getElementById('snow-container');
+      const glyphs = ['❄', '✦', '•'];
+      for (let i = 0; i < 16; i++) {
+        const el = document.createElement('div');
+        el.className = 'snowflake';
+        el.textContent = glyphs[Math.floor(Math.random() * glyphs.length)];
+        el.style.left = `${Math.random() * 100}%`;
+        el.style.fontSize = `${Math.random() * 10 + 9}px`;
+        el.style.animationDuration = `${Math.random() * 10 + 13}s`;
+        el.style.animationDelay = `${Math.random() * -20}s`;
+        container.appendChild(el);
+      }
+    }
+
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const ctx = confettiCanvas.getContext('2d');
+    let particles = [];
+    let animId = null;
+
+    function resizeCanvas() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+
+    function fireConfetti(amount = 60) {
+      resizeCanvas();
+      const colors = ['#C84B31', '#E6B325', '#1F4E3D', '#FDF8F2', '#E37A65', '#2E6A54'];
+      for (let i = 0; i < amount; i++) {
+        particles.push({
+          x: window.innerWidth * (0.2 + Math.random() * 0.6),
+          y: window.innerHeight * 0.35 + (Math.random() - 0.5) * 60,
+          vx: (Math.random() - 0.5) * 11,
+          vy: -(Math.random() * 9 + 4),
+          size: Math.random() * 7 + 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rotation: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 12,
+          life: 1,
+          decay: Math.random() * 0.008 + 0.009
+        });
+      }
+      if (!animId) animateConfetti();
+    }
+
+    function animateConfetti() {
+      ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      particles = particles.filter(p => p.life > 0);
+
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.28;
+        p.rotation += p.vRot;
+        p.life -= p.decay;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rotation * Math.PI) / 180);
+        ctx.globalAlpha = Math.max(p.life, 0);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+        ctx.restore();
+      }
+
+      if (particles.length > 0) {
+        animId = requestAnimationFrame(animateConfetti);
+      } else {
+        animId = null;
+        ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener('load', () => {
+      loadState();
+      initSnow();
+      resizeCanvas();
+      updateWeatherButtons();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
